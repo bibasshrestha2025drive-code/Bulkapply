@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<style>
+  html, body { margin:0; padding:0; height:100%; background:#15171c; overflow:hidden; }
+  #c { width:100%; height:100%; }
+</style>
+<script src="lightweight-charts.standalone.production.js"></script>
+</head>
+<body>
+<div id="c"></div>
+<script>
+  var chart, areaSeries, volumeSeries, stSeries = [], signalSeries = [], priceRows = [], priceByDate = {}, pricePadding = 0, supertrendEnabled = false, sqzMom = null, sqzZero = null, squeezeEnabled = false, ready = false;
+
+  function initChart() {
+    var el = document.getElementById('c');
+    chart = LightweightCharts.createChart(el, {
+      autoSize: true,
+      layout: { background: { color: '#15171c' }, textColor: '#9aa0aa' },
+      grid: { vertLines: { color: '#23262e' }, horzLines: { color: '#23262e' } },
+      rightPriceScale: { borderColor: '#2a2e39' },
+      timeScale: { borderColor: '#2a2e39', timeVisible: false, secondsVisible: false },
+      crosshair: { mode: 0 }
+    });
+    areaSeries = chart.addAreaSeries({
+      lineColor: '#4f9cf9', lineWidth: 2,
+      topColor: 'rgba(79,156,249,0.40)', bottomColor: 'rgba(79,156,249,0.02)'
+    });
+    volumeSeries = chart.addHistogramSeries({ priceFormat: { type: 'volume' }, priceScaleId: '' });
+    volumeSeries.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+    ready = true;
+  }
+
+  // Intraday line for the market "Daily" view. rows = [{time, value}] (time = UNIX seconds, UTC).
+  // Shows the time of day on the axis and hides the volume pane (no per-tick volume).
+  // Lightweight Charts renders timestamps in UTC, but the NEPSE feed is Nepal time, so we add
+  // Nepal's +5:45 offset (20700s) to each tick — the UTC-rendered axis then reads NPT (11:00–15:00).
+  var NPT_OFFSET = 20700;
+  function renderIntraday(rows) {
+    if (!ready) return;
+    chart.applyOptions({ timeScale: { timeVisible: true, secondsVisible: false } });
+    var up = rows.length > 1 && rows[rows.length - 1].value >= rows[0].value;
+    var c = up ? '#26a69a' : '#ef5350';
+    areaSeries.applyOptions({ lineColor: c, topColor: c + '66', bottomColor: c + '05' });
+    volumeSeries.setData([]);
+    priceRows = [];
+    areaSeries.setData(rows.map(function (r) { return { time: r.time + NPT_OFFSET, value: r.value }; }));
+    chart.timeScale().fitContent();
+  }
+
+  // rows = [{date, open, high, low, close, volume}, ...]  (oldest first)
+  function renderData(rows) {
+    if (!ready) return;
+    chart.applyOptions({ timeScale: { timeVisible: false } });
+    areaSeries.applyOptions({
+      lineColor: '#4f9cf9', topColor: 'rgba(79,156,249,0.40)', bottomColor: 'rgba(79,156,249,0.02)'
+    });
+    priceRows = rows;
+    areaSeries.setData(rows.map(function (r) { return { time: r.date, value: r.close }; }));
+    priceByDate = {};
+    var minClose = Infinity, maxClose = -Infinity;
+    rows.forEach(function (r) {
+      priceByDate[r.date] = r.close;
+      minClose = Math.min(minClose, r.close);
+      maxClose = Math.max(maxClose, r.close);
+    });
+    pricePadding = (maxClose - minClose) * 0.035;
+    volumeSeries.setData(rows.map(function (r) {
+      return {
+        time: r.date, value: r.volume,
+        color: (r.close >= r.open) ? 'rgba(38,166,154,0.4)' : 'rgba(239,83,80,0.4)'
+      };
+    }));
+    chart.timeScale().fitContent();
+    if (supertrendEnabled) renderSupertrend();
+    if (squeezeEnabled) renderSqueeze();
+  }
+
+  // SuperTrend overlay. rows = [{date, value, up}]. Each contiguous trend run gets its own series.
+  // Lightweight Charts joins points across whitespace, so reusing one bullish and one bearish
+  // series would draw incorrect diagonal lines between separate runs.
+  // A flip also drops a BUY (turned bullish) / SELL (turned bearish) marker on the price line.
+  function renderSupertrend(rows) {
+    if (!ready) return;
+    supertrendEnabled = true;
+    rows = calculateSupertrend(priceRows, 10, 3);
+    removeSupertrendSeries();
+    removeSignalSeries();
+    var segments = [], segment = null, signals = [];
+    for (var i = 0; i < rows.length; i++) {
+      var p = rows[i], flip = (i > 0 && rows[i - 1].up !== p.up);
+      if (!segment || flip) {
+        segment = { up: p.up, points: [] };
+        segments.push(segment);
+      }
+      segment.points.push({ time: p.date, value: p.value });
+      if (flip) {
+        signals.push({ date: p.date, up: p.up });
+      }
+    }
+    segments.forEach(function (run) {
+      var series = chart.addLineSeries({
+        color: run.up ? '#26a69a' : '#ef5350',
+        lineWidth: 2,
+        priceLineVisible: false,
+        lastValueVisible: false,
+        crosshairMarkerVisible: false
+      });
+      series.setData(run.points);
+      stSeries.push(series);
+    });
+    renderSignals(signals);
+  }
+
+  // Daily Supertrend following the pandas-ta-classic state machine: Wilder ATR,
+  // previous-band breakouts, bullish initial direction, and active-band clamping.
+  function calculateSupertrend(rows, period, multiplier) {
+    if (rows.length < period + 1) return [];
+    var n = rows.length, tr = new Array(n), atr = new Array(n);
+    var upper = new Array(n), lower = new Array(n), up = new Array(n), out = [];
+    tr[0] = NaN;
+    for (var i = 1; i < n; i++) {
+      tr[i] = Math.max(
+        rows[i].high - rows[i].low,
+        Math.abs(rows[i].high - rows[i - 1].close),
+        Math.abs(rows[i].low - rows[i - 1].close)
+      );
+    }
+    var seed = 0;
+    for (var i = 1; i <= period; i++) seed += tr[i];
+    atr[period] = seed / period;
+    for (var i = period + 1; i < n; i++) {
+      atr[i] = (atr[i - 1] * (period - 1) + tr[i]) / period;
+    }
+    for (var i = period; i < n; i++) {
+      var mid = (rows[i].high + rows[i].low) / 2;
+      var ub = mid + multiplier * atr[i];
+      var lb = mid - multiplier * atr[i];
+      if (i === period) {
+        up[i] = true;
+      } else if (rows[i].close > upper[i - 1]) {
+        up[i] = true;
+      } else if (rows[i].close < lower[i - 1]) {
+        up[i] = false;
+      } else {
+        up[i] = up[i - 1];
+        if (up[i] && lb < lower[i - 1]) lb = lower[i - 1];
+        if (!up[i] && ub > upper[i - 1]) ub = upper[i - 1];
+      }
+      upper[i] = ub;
+      lower[i] = lb;
+      out.push({ date: rows[i].date, value: up[i] ? lb : ub, up: up[i] });
+    }
+    return out;
+  }
+
+  function removeSupertrendSeries() {
+    stSeries.forEach(function (series) { chart.removeSeries(series); });
+    stSeries = [];
+  }
+
+  // Signals belong to the close-price graph, not the SuperTrend band. Put each one on an
+  // invisible one-point series with a small range-relative offset so labels do not cover the line.
+  function renderSignals(signals) {
+    signals.forEach(function (signal) {
+      var close = priceByDate[signal.date];
+      if (close === undefined) return;
+      var value = close + (signal.up ? -pricePadding : pricePadding);
+      var series = chart.addLineSeries({
+        lineVisible: false,
+        pointMarkersVisible: false,
+        priceLineVisible: false,
+        lastValueVisible: false,
+        crosshairMarkerVisible: false
+      });
+      series.setData([{ time: signal.date, value: value }]);
+      series.setMarkers([signal.up
+        ? { time: signal.date, position: 'belowBar', color: '#26a69a', shape: 'arrowUp', text: 'BUY' }
+        : { time: signal.date, position: 'aboveBar', color: '#ef5350', shape: 'arrowDown', text: 'SELL' }
+      ]);
+      signalSeries.push(series);
+    });
+  }
+
+  function removeSignalSeries() {
+    signalSeries.forEach(function (series) { chart.removeSeries(series); });
+    signalSeries = [];
+  }
+
+  function clearSupertrend() {
+    supertrendEnabled = false;
+    removeSupertrendSeries();
+    removeSignalSeries();
+  }
+
+  // ── Squeeze Momentum Indicator [LazyBear] ──────────────────────────────────
+  // Faithful port of LazyBear's "SQZMOM_LB" (TradingView). Histogram = momentum,
+  // a linear regression of close minus the mid of the Donchian(KC len) range and
+  // the SMA. Zero-line dots = squeeze state: Bollinger Bands inside Keltner
+  // Channels (sqzOn), BB outside KC (sqzOff), or neither (noSqz).
+  // Defaults: BB length 20 / mult 2.0, KC length 20 / mult 1.5, useTrueRange=true.
+  // Quirk kept from the original: the BB deviation uses multKC (1.5), so the BB
+  // `mult` (2.0) input is effectively unused — this is how LazyBear shipped it.
+  function calculateSqueeze(rows, length, mult, lengthKC, multKC) {
+    var n = rows.length, need = 2 * lengthKC - 1, i;
+    if (n < need) return [];
+    var close = [], high = [], low = [];
+    for (i = 0; i < n; i++) { close.push(rows[i].close); high.push(rows[i].high); low.push(rows[i].low); }
+
+    function sma(a, end, len) { var s = 0; for (var j = end - len + 1; j <= end; j++) s += a[j]; return s / len; }
+    function stdev(a, end, len) { var m = sma(a, end, len), s = 0, d; for (var j = end - len + 1; j <= end; j++) { d = a[j] - m; s += d * d; } return Math.sqrt(s / len); }
+    function highest(a, end, len) { var v = -Infinity; for (var j = end - len + 1; j <= end; j++) if (a[j] > v) v = a[j]; return v; }
+    function lowest(a, end, len) { var v = Infinity; for (var j = end - len + 1; j <= end; j++) if (a[j] < v) v = a[j]; return v; }
+
+    // True Range series (useTrueRange = true)
+    var tr = new Array(n);
+    tr[0] = high[0] - low[0];
+    for (i = 1; i < n; i++) tr[i] = Math.max(high[i] - low[i], Math.abs(high[i] - close[i - 1]), Math.abs(low[i] - close[i - 1]));
+
+    // De-meaned source: close - avg( avg(highestHigh, lowestLow), sma(close) ) over lengthKC
+    var dm = new Array(n);
+    for (i = 0; i < n; i++) {
+      if (i < lengthKC - 1) { dm[i] = NaN; continue; }
+      var mid = ((highest(high, i, lengthKC) + lowest(low, i, lengthKC)) / 2 + sma(close, i, lengthKC)) / 2;
+      dm[i] = close[i] - mid;
+    }
+
+    // linreg(dm, lengthKC, offset 0): least-squares line value at the current bar
+    // (x = 0 oldest … len-1 newest, evaluated at len-1).
+    function linreg(end, len) {
+      var sx = 0, sy = 0, sxy = 0, sx2 = 0, p, x, y;
+      for (p = 0; p < len; p++) { x = p; y = dm[end - len + 1 + p]; sx += x; sy += y; sxy += x * y; sx2 += x * x; }
+      var denom = len * sx2 - sx * sx;
+      var slope = denom === 0 ? 0 : (len * sxy - sx * sy) / denom;
+      var intercept = (sy - slope * sx) / len;
+      return intercept + slope * (len - 1);
+    }
+
+    var out = [], prev = 0; // nz(val[1]) = 0 before the first value
+    for (i = need - 1; i < n; i++) {
+      var val = linreg(i, lengthKC);
+
+      // Squeeze: Bollinger Bands vs Keltner Channels. dev uses multKC per original.
+      var basis = sma(close, i, length), dev = multKC * stdev(close, i, length);
+      var upBB = basis + dev, loBB = basis - dev;
+      var ma = sma(close, i, lengthKC), rangema = sma(tr, i, lengthKC);
+      var upKC = ma + rangema * multKC, loKC = ma - rangema * multKC;
+      var sqzOn = (loBB > loKC) && (upBB < upKC);
+      var sqzOff = (loBB < loKC) && (upBB > upKC);
+      var noSqz = !sqzOn && !sqzOff;
+
+      var momColor = val > 0
+        ? (val > prev ? '#26e07f' : '#1a7a45')   // lime : green
+        : (val < prev ? '#ff4d4d' : '#9c3a3a');  // red  : maroon
+      var sqzColor = noSqz ? '#4f9cf9' : (sqzOn ? '#ffd24a' : '#9aa0aa'); // blue : amber(on) : gray(fired)
+
+      out.push({ date: rows[i].date, value: val, momColor: momColor, sqzColor: sqzColor });
+      prev = val;
+    }
+    return out;
+  }
+
+  function renderSqueeze() {
+    if (!ready) return;
+    squeezeEnabled = true;
+    removeSqueeze();
+    var data = calculateSqueeze(priceRows, 20, 2.0, 20, 1.5);
+    if (!data.length) return;
+    // Make room: price into the top band, oscillator in the bottom, hide volume.
+    chart.priceScale('right').applyOptions({ scaleMargins: { top: 0.05, bottom: 0.42 } });
+    volumeSeries.applyOptions({ visible: false });
+
+    sqzMom = chart.addHistogramSeries({ priceScaleId: 'sqz', base: 0, priceLineVisible: false, lastValueVisible: false });
+    sqzMom.priceScale().applyOptions({ scaleMargins: { top: 0.62, bottom: 0.0 } });
+    sqzMom.setData(data.map(function (d) { return { time: d.date, value: d.value, color: d.momColor }; }));
+
+    // Zero-line squeeze dots: a flat-zero line carrying one colored circle per bar.
+    sqzZero = chart.addLineSeries({ priceScaleId: 'sqz', color: 'rgba(154,160,170,0.25)', lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+    sqzZero.setData(data.map(function (d) { return { time: d.date, value: 0 }; }));
+    sqzZero.setMarkers(data.map(function (d) { return { time: d.date, position: 'inBar', color: d.sqzColor, shape: 'circle' }; }));
+  }
+
+  function removeSqueeze() {
+    if (sqzMom) { chart.removeSeries(sqzMom); sqzMom = null; }
+    if (sqzZero) { chart.removeSeries(sqzZero); sqzZero = null; }
+  }
+
+  function clearSqueeze() {
+    squeezeEnabled = false;
+    removeSqueeze();
+    chart.priceScale('right').applyOptions({ scaleMargins: { top: 0.2, bottom: 0.1 } }); // LWC defaults
+    volumeSeries.applyOptions({ visible: true });
+  }
+
+  initChart();
+</script>
+</body>
+</html>

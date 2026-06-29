@@ -1,0 +1,8 @@
+package a;
+
+/* loaded from: classes2.dex */
+public abstract class MJ extends LJ {
+    public MJ(int i, Class cls, String str, String str2, int i2) {
+        super(i, i2, cls, AbstractC0026Aj.NO_RECEIVER, str, str2);
+    }
+}

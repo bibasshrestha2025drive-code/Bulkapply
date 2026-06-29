@@ -1,0 +1,32 @@
+package com.google.android.gms.internal.p002firebaseauthapi;
+
+import a.AbstractC2765ot;
+import java.util.Objects;
+
+/* JADX INFO: Access modifiers changed from: package-private */
+/* loaded from: classes.dex */
+public final class zzpe {
+    private final Class<?> zza;
+    private final Class<?> zzb;
+
+    public final boolean equals(Object obj) {
+        if (!(obj instanceof zzpe)) {
+            return false;
+        }
+        zzpe zzpeVar = (zzpe) obj;
+        return zzpeVar.zza.equals(this.zza) && zzpeVar.zzb.equals(this.zzb);
+    }
+
+    public final int hashCode() {
+        return Objects.hash(this.zza, this.zzb);
+    }
+
+    public final String toString() {
+        return AbstractC2765ot.l(this.zza.getSimpleName(), " with primitive type: ", this.zzb.getSimpleName());
+    }
+
+    private zzpe(Class<?> cls, Class<?> cls2) {
+        this.zza = cls;
+        this.zzb = cls2;
+    }
+}

@@ -1,0 +1,53 @@
+.class public final La/H00;
+.super La/Ns;
+.source "SourceFile"
+
+
+# instance fields
+.field public a:La/i00;
+
+.field public b:Ljava/lang/Object;
+
+.field public c:Ljava/lang/Object;
+
+.field public synthetic d:Ljava/lang/Object;
+
+.field public final synthetic e:La/i00;
+
+.field public f:I
+
+
+# direct methods
+.method public constructor <init>(La/i00;La/Ns;)V
+    .locals 0
+
+    iput-object p1, p0, La/H00;->e:La/i00;
+
+    invoke-direct {p0, p2}, La/Ns;-><init>(La/Ms;)V
+
+    return-void
+.end method
+
+
+# virtual methods
+.method public final invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;
+    .locals 1
+
+    iput-object p1, p0, La/H00;->d:Ljava/lang/Object;
+
+    iget p1, p0, La/H00;->f:I
+
+    const/high16 v0, -0x80000000
+
+    or-int/2addr p1, v0
+
+    iput p1, p0, La/H00;->f:I
+
+    iget-object p1, p0, La/H00;->e:La/i00;
+
+    invoke-static {p1, p0}, La/i00;->h(La/i00;La/Ns;)Ljava/lang/Object;
+
+    move-result-object p1
+
+    return-object p1
+.end method

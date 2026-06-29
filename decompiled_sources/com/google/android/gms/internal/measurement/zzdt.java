@@ -1,0 +1,23 @@
+package com.google.android.gms.internal.measurement;
+
+import android.os.RemoteException;
+import com.google.android.gms.common.internal.Preconditions;
+
+/* JADX INFO: Access modifiers changed from: package-private */
+/* loaded from: classes.dex */
+public final class zzdt extends zzeu {
+    final /* synthetic */ zzff zza;
+
+    /* JADX WARN: 'super' call moved to the top of the method (can break code semantics) */
+    public zzdt(zzff zzffVar) {
+        super(zzffVar, true);
+        this.zza = zzffVar;
+    }
+
+    @Override // com.google.android.gms.internal.measurement.zzeu
+    public final void zza() throws RemoteException {
+        zzcv zzcvVar;
+        zzcvVar = this.zza.zzj;
+        ((zzcv) Preconditions.checkNotNull(zzcvVar)).resetAnalyticsData(this.zzh);
+    }
+}
