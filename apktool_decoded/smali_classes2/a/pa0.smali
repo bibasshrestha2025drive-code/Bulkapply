@@ -1,0 +1,3 @@
+.class public final La/pa0;
+.super Ljava/lang/Object;
+.source "SourceFile"

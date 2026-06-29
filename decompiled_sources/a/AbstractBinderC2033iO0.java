@@ -1,0 +1,20 @@
+package a;
+
+import android.os.Bundle;
+import android.os.Parcel;
+import android.os.RemoteException;
+
+/* renamed from: a.iO0, reason: case insensitive filesystem */
+/* loaded from: classes.dex */
+public abstract class AbstractBinderC2033iO0 extends WN0 implements InterfaceC2145jO0 {
+    @Override // a.WN0
+    public final boolean a(int i, Parcel parcel, Parcel parcel2, int i2) throws RemoteException {
+        if (i != 2) {
+            return false;
+        }
+        Bundle bundle = (Bundle) XN0.a(parcel, Bundle.CREATOR);
+        XN0.b(parcel);
+        b(bundle);
+        return true;
+    }
+}
