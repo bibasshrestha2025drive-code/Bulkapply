@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bulk IPO Apply</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', sans-serif; background: #f0f4f8; color: #1a202c; }
+    header { background: #2b6cb0; color: #fff; padding: 18px 32px; display: flex; align-items: center; gap: 16px; }
+    header h1 { font-size: 1.4rem; font-weight: 700; }
+    header span { font-size: 0.85rem; opacity: 0.8; }
+    .container { max-width: 960px; margin: 32px auto; padding: 0 16px; }
+    .card { background: #fff; border-radius: 12px; padding: 24px; margin-bottom: 24px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+    .card h2 { font-size: 1.1rem; font-weight: 600; margin-bottom: 16px; color: #2d3748; border-bottom: 2px solid #ebf4ff; padding-bottom: 8px; }
+    label { display: block; font-size: 0.85rem; font-weight: 500; margin-bottom: 4px; color: #4a5568; }
+    input, select { width: 100%; padding: 9px 12px; border: 1px solid #cbd5e0; border-radius: 8px; font-size: 0.95rem; margin-bottom: 12px; outline: none; transition: border 0.2s; }
+    input:focus, select:focus { border-color: #4299e1; }
+    button { background: #3182ce; color: #fff; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer; font-size: 0.95rem; font-weight: 600; transition: background 0.2s; }
+    button:hover { background: #2b6cb0; }
+    button.danger { background: #e53e3e; }
+    button.danger:hover { background: #c53030; }
+    button.success { background: #38a169; }
+    button.success:hover { background: #2f855a; }
+    .key-box { background: #ebf8ff; border: 1px solid #90cdf4; border-radius: 8px; padding: 12px 16px; font-family: monospace; font-size: 0.95rem; word-break: break-all; margin-top: 8px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th { background: #edf2f7; padding: 10px 12px; text-align: left; font-weight: 600; }
+    td { padding: 10px 12px; border-bottom: 1px solid #e2e8f0; }
+    tr:last-child td { border-bottom: none; }
+    .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; }
+    .badge.success { background: #c6f6d5; color: #276749; }
+    .badge.failed { background: #fed7d7; color: #9b2c2c; }
+    .badge.active { background: #bee3f8; color: #2a4365; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 24px; flex-wrap: wrap; }
+    .tab { padding: 8px 20px; border-radius: 999px; cursor: pointer; font-weight: 600; font-size: 0.9rem; background: #e2e8f0; color: #4a5568; border: none; }
+    .tab.active { background: #3182ce; color: #fff; }
+    .section { display: none; }
+    .section.active { display: block; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 600px) { .grid2 { grid-template-columns: 1fr; } }
+    .result-box { background: #f7fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px; margin-top: 12px; font-size: 0.88rem; white-space: pre-wrap; font-family: monospace; max-height: 300px; overflow-y: auto; }
+    .api-key-input { display: flex; gap: 8px; margin-bottom: 20px; }
+    .api-key-input input { margin-bottom: 0; }
+    .hint { font-size: 0.8rem; color: #718096; margin-top: -8px; margin-bottom: 12px; }
+    .stats { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 8px; }
+    .stat { background: #ebf4ff; border-radius: 8px; padding: 12px 20px; text-align: center; min-width: 100px; }
+    .stat .num { font-size: 1.6rem; font-weight: 700; color: #2b6cb0; }
+    .stat .lbl { font-size: 0.75rem; color: #4a5568; }
+  </style>
+</head>
+<body>
+
+<header>
+  <svg width="32" height="32" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="8" fill="#fff2"/><path d="M8 22l6-12 6 12M10 18h8" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
+  <div>
+    <h1>Bulk IPO Apply</h1>
+    <span>NEPSE / Mero Share automation API</span>
+  </div>
+</header>
+
+<div class="container">
+
+  <!-- API Key bar -->
+  <div class="card">
+    <h2>Your API Key</h2>
+    <div class="api-key-input">
+      <input type="text" id="apiKeyInput" placeholder="Paste your API key here (bk_...)" />
+      <button onclick="saveKey()">Use</button>
+    </div>
+    <div class="hint">Your key is stored only in your browser. Never share it.</div>
+    <div id="keyStatus"></div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('accounts')">Accounts</button>
+    <button class="tab" onclick="switchTab('ipos')">Open IPOs</button>
+    <button class="tab" onclick="switchTab('apply')">Bulk Apply</button>
+    <button class="tab" onclick="switchTab('logs')">Logs</button>
+    <button class="tab" onclick="switchTab('admin')">Admin</button>
+    <button class="tab" onclick="switchTab('docs')">API Docs</button>
+  </div>
+
+  <!-- Accounts -->
+  <div class="section active" id="tab-accounts">
+    <div class="card">
+      <h2>Add Mero Share Account</h2>
+      <div class="grid2">
+        <div>
+          <label>DP ID</label>
+          <input type="text" id="acc-dpId" placeholder="e.g. 13200" />
+          <label>Username</label>
+          <input type="text" id="acc-username" placeholder="Mero Share username" />
+          <label>Password</label>
+          <input type="password" id="acc-password" placeholder="Mero Share password" />
+        </div>
+        <div>
+          <label>CRN Number</label>
+          <input type="text" id="acc-crn" placeholder="CRN (optional)" />
+          <label>Bank ID</label>
+          <input type="text" id="acc-bankId" placeholder="Bank ID (optional)" />
+          <br />
+          <button class="success" onclick="addAccount()">Add Account</button>
+        </div>
+      </div>
+      <div id="acc-result" class="result-box" style="display:none"></div>
+    </div>
+    <div class="card">
+      <h2>My Accounts <button onclick="loadAccounts()" style="float:right;font-size:0.8rem;padding:4px 12px;">Refresh</button></h2>
+      <div id="accounts-table">Loading...</div>
+    </div>
+  </div>
+
+  <!-- Open IPOs -->
+  <div class="section" id="tab-ipos">
+    <div class="card">
+      <h2>Open IPOs from Mero Share <button onclick="loadIPOs()" style="float:right;font-size:0.8rem;padding:4px 12px;">Refresh</button></h2>
+      <div id="ipos-table">Click Refresh to load open IPOs.</div>
+    </div>
+  </div>
+
+  <!-- Bulk Apply -->
+  <div class="section" id="tab-apply">
+    <div class="card">
+      <h2>Bulk Apply for IPO</h2>
+      <label>Share ID (companyShareId)</label>
+      <input type="text" id="apply-shareId" placeholder="e.g. 1234" />
+      <label>IPO Name (optional)</label>
+      <input type="text" id="apply-ipoName" placeholder="e.g. ABC Company Limited" />
+      <label>Quantity (kitta)</label>
+      <input type="number" id="apply-qty" value="10" min="10" step="10" />
+      <div class="hint">Leave accounts blank to apply with ALL your accounts.</div>
+      <button class="success" onclick="bulkApply()">Apply Now (All Accounts)</button>
+      <div id="apply-result" class="result-box" style="display:none"></div>
+    </div>
+  </div>
+
+  <!-- Logs -->
+  <div class="section" id="tab-logs">
+    <div class="card">
+      <h2>Application Logs <button onclick="loadLogs()" style="float:right;font-size:0.8rem;padding:4px 12px;">Refresh</button></h2>
+      <div id="logs-table">Click Refresh to load logs.</div>
+    </div>
+  </div>
+
+  <!-- Admin -->
+  <div class="section" id="tab-admin">
+    <div class="card">
+      <h2>Admin: Create API Key</h2>
+      <label>Admin Secret</label>
+      <input type="password" id="adm-secret" placeholder="Your ADMIN_SECRET from .env" />
+      <div class="grid2">
+        <div>
+          <label>Name</label>
+          <input type="text" id="adm-name" placeholder="e.g. John Doe" />
+          <label>Email</label>
+          <input type="text" id="adm-email" placeholder="user@example.com" />
+        </div>
+        <div>
+          <label>Plan</label>
+          <select id="adm-plan">
+            <option value="free">Free (5 accounts)</option>
+            <option value="pro">Pro (20 accounts)</option>
+            <option value="unlimited">Unlimited (100 accounts)</option>
+          </select>
+          <label>Max Accounts</label>
+          <input type="number" id="adm-max" value="5" min="1" />
+        </div>
+      </div>
+      <button onclick="createKey()">Generate API Key</button>
+      <div id="adm-key-result" style="display:none">
+        <p style="margin-top:12px;font-weight:600;">New API Key:</p>
+        <div class="key-box" id="adm-key-value"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>All API Keys <button onclick="loadAdminKeys()" style="float:right;font-size:0.8rem;padding:4px 12px;">Refresh</button></h2>
+      <div id="admin-keys-table">Enter admin secret and click Refresh.</div>
+    </div>
+  </div>
+
+  <!-- Docs -->
+  <div class="section" id="tab-docs">
+    <div class="card">
+      <h2>API Reference</h2>
+      <p style="margin-bottom:16px;color:#4a5568;font-size:0.9rem;">Base URL: <code style="background:#edf2f7;padding:2px 6px;border-radius:4px;">https://your-domain.com/api</code></p>
+      <table>
+        <thead><tr><th>Method</th><th>Endpoint</th><th>Auth</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr><td>GET</td><td>/health</td><td>None</td><td>Health check</td></tr>
+          <tr><td>POST</td><td>/admin/keys</td><td>X-Admin-Secret</td><td>Create API key</td></tr>
+          <tr><td>GET</td><td>/admin/keys</td><td>X-Admin-Secret</td><td>List all keys</td></tr>
+          <tr><td>PATCH</td><td>/admin/keys/:key/revoke</td><td>X-Admin-Secret</td><td>Revoke key</td></tr>
+          <tr><td>DELETE</td><td>/admin/keys/:key</td><td>X-Admin-Secret</td><td>Delete key</td></tr>
+          <tr><td>GET</td><td>/admin/logs</td><td>X-Admin-Secret</td><td>All apply logs</td></tr>
+          <tr><td>POST</td><td>/accounts</td><td>X-Api-Key</td><td>Add Mero Share account</td></tr>
+          <tr><td>GET</td><td>/accounts</td><td>X-Api-Key</td><td>List accounts</td></tr>
+          <tr><td>DELETE</td><td>/accounts/:id</td><td>X-Api-Key</td><td>Remove account</td></tr>
+          <tr><td>GET</td><td>/ipo/open</td><td>X-Api-Key</td><td>Fetch open IPOs</td></tr>
+          <tr><td>POST</td><td>/ipo/apply</td><td>X-Api-Key</td><td>Bulk apply</td></tr>
+          <tr><td>GET</td><td>/ipo/logs</td><td>X-Api-Key</td><td>Apply logs</td></tr>
+        </tbody>
+      </table>
+      <br/>
+      <h2 style="margin-top:8px;">Example: Bulk Apply</h2>
+      <pre class="result-box">POST /api/ipo/apply
+Headers: X-Api-Key: bk_your_key_here
+Body:
+{
+  "shareId": 1234,
+  "ipoName": "ABC Company Limited",
+  "quantity": 10
+}
+
+Response:
+{
+  "total": 3,
+  "success": 2,
+  "failed": 1,
+  "results": [
+    { "username": "user1", "success": true, "message": "Applied successfully" },
+    { "username": "user2", "success": true, "message": "Applied successfully" },
+    { "username": "user3", "success": false, "message": "Already applied" }
+  ]
+}</pre>
+    </div>
+  </div>
+
+</div>
+
+<script>
+let API_KEY = localStorage.getItem('bulkipo_api_key') || '';
+if (API_KEY) document.getElementById('apiKeyInput').value = API_KEY;
+
+function saveKey() {
+  API_KEY = document.getElementById('apiKeyInput').value.trim();
+  localStorage.setItem('bulkipo_api_key', API_KEY);
+  document.getElementById('keyStatus').innerHTML = '<span class="badge active">Key saved in browser</span>';
+  loadAccounts();
+}
+
+function switchTab(name) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  event.target.classList.add('active');
+}
+
+async function apiFetch(path, opts = {}) {
+  const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+  if (API_KEY) headers['X-Api-Key'] = API_KEY;
+  const res = await fetch('/api' + path, { ...opts, headers });
+  return res.json();
+}
+
+async function adminFetch(path, opts = {}) {
+  const secret = document.getElementById('adm-secret').value.trim();
+  const headers = { 'Content-Type': 'application/json', 'X-Admin-Secret': secret, ...(opts.headers || {}) };
+  const res = await fetch('/api' + path, { ...opts, headers });
+  return res.json();
+}
+
+async function addAccount() {
+  const body = {
+    dpId: document.getElementById('acc-dpId').value.trim(),
+    username: document.getElementById('acc-username').value.trim(),
+    password: document.getElementById('acc-password').value.trim(),
+    crn: document.getElementById('acc-crn').value.trim(),
+    bankId: document.getElementById('acc-bankId').value.trim() || undefined
+  };
+  const el = document.getElementById('acc-result');
+  el.style.display = 'block';
+  el.textContent = 'Adding...';
+  const data = await apiFetch('/accounts', { method: 'POST', body: JSON.stringify(body) });
+  el.textContent = JSON.stringify(data, null, 2);
+  if (data.success) loadAccounts();
+}
+
+async function loadAccounts() {
+  const el = document.getElementById('accounts-table');
+  el.innerHTML = 'Loading...';
+  const data = await apiFetch('/accounts');
+  if (data.error) { el.innerHTML = `<p style="color:red">${data.error}</p>`; return; }
+  if (!data.length) { el.innerHTML = '<p style="color:#718096">No accounts yet. Add one above.</p>'; return; }
+  el.innerHTML = `<table><thead><tr><th>ID</th><th>DP ID</th><th>Username</th><th>CRN</th><th>Added</th><th></th></tr></thead><tbody>` +
+    data.map(a => `<tr><td>${a.id}</td><td>${a.dp_id}</td><td>${a.username}</td><td>${a.crn||'-'}</td><td>${a.created_at}</td>
+      <td><button class="danger" style="padding:4px 10px;font-size:0.8rem" onclick="deleteAccount(${a.id})">Remove</button></td></tr>`).join('') +
+    `</tbody></table>`;
+}
+
+async function deleteAccount(id) {
+  if (!confirm('Remove this account?')) return;
+  await apiFetch('/accounts/' + id, { method: 'DELETE' });
+  loadAccounts();
+}
+
+async function loadIPOs() {
+  const el = document.getElementById('ipos-table');
+  el.innerHTML = 'Fetching from Mero Share...';
+  const data = await apiFetch('/ipo/open');
+  if (data.error) { el.innerHTML = `<p style="color:red">${data.error}</p>`; return; }
+  if (!data.length) { el.innerHTML = '<p>No open IPOs at the moment.</p>'; return; }
+  el.innerHTML = `<table><thead><tr><th>Share ID</th><th>Company</th><th>Open Date</th><th>Close Date</th><th>Action</th></tr></thead><tbody>` +
+    data.map(i => `<tr><td>${i.companyShareId}</td><td>${i.scrip||i.companyName||'-'}</td><td>${i.openDate||'-'}</td><td>${i.closeDate||'-'}</td>
+      <td><button class="success" style="padding:4px 10px;font-size:0.8rem"
+        onclick="prefillApply(${i.companyShareId},'${(i.scrip||i.companyName||'').replace(/'/g,'&apos;')}')">Apply</button></td></tr>`).join('') +
+    `</tbody></table>`;
+}
+
+function prefillApply(shareId, name) {
+  document.getElementById('apply-shareId').value = shareId;
+  document.getElementById('apply-ipoName').value = name;
+  switchTab('apply');
+  document.querySelectorAll('.tab')[2].click();
+}
+
+async function bulkApply() {
+  const body = {
+    shareId: document.getElementById('apply-shareId').value.trim(),
+    ipoName: document.getElementById('apply-ipoName').value.trim(),
+    quantity: parseInt(document.getElementById('apply-qty').value) || 10
+  };
+  const el = document.getElementById('apply-result');
+  el.style.display = 'block';
+  el.textContent = 'Applying... please wait.';
+  const data = await apiFetch('/ipo/apply', { method: 'POST', body: JSON.stringify(body) });
+  el.textContent = JSON.stringify(data, null, 2);
+}
+
+async function loadLogs() {
+  const el = document.getElementById('logs-table');
+  el.innerHTML = 'Loading...';
+  const data = await apiFetch('/ipo/logs');
+  if (data.error) { el.innerHTML = `<p style="color:red">${data.error}</p>`; return; }
+  if (!data.length) { el.innerHTML = '<p>No logs yet.</p>'; return; }
+  el.innerHTML = `<table><thead><tr><th>Date</th><th>IPO</th><th>Account</th><th>Status</th><th>Message</th></tr></thead><tbody>` +
+    data.map(l => `<tr><td>${l.applied_at}</td><td>${l.ipo_name}</td><td>${l.account_username}</td>
+      <td><span class="badge ${l.status}">${l.status}</span></td><td>${l.message||''}</td></tr>`).join('') +
+    `</tbody></table>`;
+}
+
+async function createKey() {
+  const body = {
+    name: document.getElementById('adm-name').value.trim(),
+    email: document.getElementById('adm-email').value.trim(),
+    plan: document.getElementById('adm-plan').value,
+    maxAccounts: parseInt(document.getElementById('adm-max').value)
+  };
+  const data = await adminFetch('/admin/keys', { method: 'POST', body: JSON.stringify(body) });
+  if (data.key) {
+    document.getElementById('adm-key-result').style.display = 'block';
+    document.getElementById('adm-key-value').textContent = data.key;
+  } else {
+    alert(data.error || 'Error creating key');
+  }
+}
+
+async function loadAdminKeys() {
+  const el = document.getElementById('admin-keys-table');
+  el.innerHTML = 'Loading...';
+  const data = await adminFetch('/admin/keys');
+  if (data.error) { el.innerHTML = `<p style="color:red">${data.error}</p>`; return; }
+  if (!data.length) { el.innerHTML = '<p>No keys yet.</p>'; return; }
+  el.innerHTML = `<table><thead><tr><th>Name</th><th>Key</th><th>Plan</th><th>Max Accs</th><th>Active</th><th>Last Used</th><th></th></tr></thead><tbody>` +
+    data.map(k => `<tr><td>${k.name}</td><td><code style="font-size:0.8rem">${k.key.substring(0,20)}...</code></td>
+      <td>${k.plan}</td><td>${k.max_accounts}</td>
+      <td><span class="badge ${k.is_active?'active':'failed'}">${k.is_active?'Active':'Revoked'}</span></td>
+      <td>${k.last_used||'Never'}</td>
+      <td><button class="danger" style="padding:4px 10px;font-size:0.8rem" onclick="revokeKey('${k.key}')">Revoke</button></td></tr>`).join('') +
+    `</tbody></table>`;
+}
+
+async function revokeKey(key) {
+  if (!confirm('Revoke this key?')) return;
+  await adminFetch('/admin/keys/' + key + '/revoke', { method: 'PATCH' });
+  loadAdminKeys();
+}
+
+// Auto-load accounts on startup if key is set
+if (API_KEY) loadAccounts();
+</script>
+</body>
+</html>
